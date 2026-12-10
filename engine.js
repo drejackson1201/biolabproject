@@ -1,93 +1,26 @@
 const AGE_REST = 0xFFFF;
 const NO_SITE = 255;
-const EVENT = { ACTIVATED: 0, SPONTANEOUS: 1, BLOCKED: 2, CONCEALED: 3 };
-
-class Random {
-  constructor(seed) { this.state = seed >>> 0; }
-  next() {
-    let x = this.state;
-    x = (x ^ (x << 13)) >>> 0;
-    x = (x ^ (x >>> 17)) >>> 0;
-    x = (x ^ (x << 5)) >>> 0;
-    this.state = x;
-    return x;
-  }
-  below(n) {
-    return Math.floor(this.next() * n / 4294967296);
-  }
-}
-
-function mixSeed(x) {
-  x = (x + 0x9E3779B9) >>> 0;
-  x = (x ^ (x >>> 16)) >>> 0;
-  x = Math.imul(x, 0x85EBCA6B) >>> 0;
-  x = (x ^ (x >>> 13)) >>> 0;
-  x = Math.imul(x, 0xC2B2AE35) >>> 0;
-  x = (x ^ (x >>> 16)) >>> 0;
-  return x || 0x6D2B79F5;
-}
 
 const PATHWAYS_AT = SITES.map(() => []);
 PATHWAYS.forEach((p, k) => { PATHWAYS_AT[p.a].push(k); PATHWAYS_AT[p.b].push(k); });
 
-function createEngine(seed) {
-  const engine = {
-    sites: SITES.map(() => ({ age: AGE_REST, erp: 0, apd: 0, origin: NO_SITE,
-                              activated: false, spontaneous: false, style: ORIGIN.PLAIN, wave: 0 })),
-    transit: PATHWAYS.flatMap(() => [{ countdown: 0, origin: NO_SITE, wave: 0 },
-                                     { countdown: 0, origin: NO_SITE, wave: 0 }]),
-    pacemakers: [],
-    rhythm: RHYTHM.NSR,
-    fibCountdown: 0,
-    fibRandom: null,
-    timeMs: 0,
-    nextWave: 1,
-    seed: (seed >>> 0) || 0x2545F491,
-    switches: 0,
-    listener: null,
+function createEngine() {
+  return {
+    sites: SITES.map(() => ({ age: AGE_REST, erp: 0, apd: 0 })),
+    transit: PATHWAYS.flatMap(() => [0, 0]),
+    saPhase: 0,
+    saCycle: START_DELAY_MS,
   };
-  engine.fibRandom = new Random(mixSeed(engine.seed));
-  setRhythm(engine, RHYTHM.NSR);
-  return engine;
-}
-
-function setRhythm(engine, rhythm) {
-  const r = RHYTHMS[rhythm];
-  engine.rhythm = rhythm;
-  engine.switches = (engine.switches + 1) >>> 0;
-  for (const t of engine.transit) t.countdown = 0;
-  engine.pacemakers = r.pacemakers.map((def, p) => ({
-    site: def.site,
-    style: def.style,
-    baseCycle: def.cycleMs,
-    jitter: def.jitter,
-    random: new Random(mixSeed((engine.seed ^ Math.imul(0x01000193, p + 1) ^ (rhythm << 24) ^ (engine.switches << 8)) >>> 0)),
-    phase: 0,
-    cycle: def.firstMs || def.cycleMs,
-  }));
-  engine.fibRandom = new Random(mixSeed((engine.seed ^ 0xF1B0F1B0 ^ (rhythm << 20) ^ engine.switches) >>> 0));
-  engine.fibCountdown = r.fibrillation ? (r.fibrillation.firstMs || 1) : 1;
 }
 
 function isExcitable(engine, s) {
   return engine.sites[s].age >= engine.sites[s].erp;
 }
 
-function emit(engine, site, origin, wave, kind, from) {
-  if (engine.listener) engine.listener({ timeMs: engine.timeMs, site, origin, wave, kind, from });
-}
-
-function drawCycle(pm) {
-  if (pm.jitter === 0) return pm.baseCycle;
-  const span = Math.floor(pm.baseCycle * pm.jitter / 1000);
-  const offset = pm.random.below(2 * span + 1) - span;
-  return Math.max(1, pm.baseCycle + offset);
-}
-
-function avNodeExtraDelay(engine, r, compactSite) {
+function avNodeExtraDelay(engine, compactSite) {
   const c = engine.sites[compactSite];
-  const extra = r.avNode.extraMs, half = r.avNode.halfLifeMs;
-  if (extra === 0 || !c.activated || c.age === AGE_REST) return 0;
+  const extra = AV_NODE_DELAY.extraMs, half = AV_NODE_DELAY.halfLifeMs;
+  if (c.age === AGE_REST) return 0;
   const recovery = c.age - c.erp;
   if (recovery <= 0) return extra;
   const halvings = Math.floor(recovery / half);
@@ -98,117 +31,50 @@ function avNodeExtraDelay(engine, r, compactSite) {
   return v >>> 8;
 }
 
-function activate(engine, s, origin, wave, spontaneous, style, from) {
-  const r = RHYTHMS[engine.rhythm];
+function activate(engine, s, from) {
   const site = engine.sites[s];
-  const tp = r.tissue[SITES[s].tissue];
-
-  let erp = tp.erpMin;
-  if (tp.erpMax > tp.erpMin) erp += engine.fibRandom.below(tp.erpMax - tp.erpMin + 1);
+  const timing = TISSUE_TIMING[SITES[s].tissue];
   site.age = 0;
-  site.erp = erp;
-  site.apd = tp.apd + (erp - tp.erpMin);
-  site.origin = origin;
-  site.wave = wave;
-  site.activated = true;
-  site.spontaneous = spontaneous;
-  site.style = spontaneous ? style : ORIGIN.PLAIN;
-
-  for (const pm of engine.pacemakers) {
-    if (pm.site === s) { pm.phase = 0; pm.cycle = drawCycle(pm); }
+  site.erp = timing.erp;
+  site.apd = timing.apd;
+  if (s === SITE.SA) {
+    engine.saPhase = 0;
+    engine.saCycle = SA_CYCLE_MS;
   }
-  emit(engine, s, origin, wave, spontaneous ? EVENT.SPONTANEOUS : EVENT.ACTIVATED, from);
 
   for (const k of PATHWAYS_AT[s]) {
     const p = PATHWAYS[k];
     const forward = p.a === s;
     const target = forward ? p.b : p.a;
     if (target === from) continue;
-    const open = forward ? r.anterograde : r.retrograde;
-    if (!(open & bit(p.type))) continue;
+    if (!forward && !TWO_WAY_PATHS.includes(p.type)) continue;
 
     let delay = p.delayMs;
-    if (p.type === PATH.AV_NODE && forward) delay += avNodeExtraDelay(engine, r, target);
-    if (tp.fibrillating) {
-      const f = r.fibrillation;
-      if (engine.fibRandom.below(100) < f.blockPercent) continue;
-      if (f.slowPercent) delay = Math.floor(delay * f.slowPercent / 100);
-      const j = f.jitterPercent;
-      delay = Math.floor(delay * (100 - j + engine.fibRandom.below(2 * j + 1)) / 100);
-    }
-    delay = Math.min(60000, Math.max(1, delay));
+    if (p.type === PATH.AV_NODE && forward) delay += avNodeExtraDelay(engine, target);
 
-    const t = engine.transit[k * 2 + (forward ? 0 : 1)];
-    if (t.countdown === 0 || delay < t.countdown) {
-      t.countdown = delay;
-      t.origin = origin;
-      t.wave = wave;
-    }
+    const i = k * 2 + (forward ? 0 : 1);
+    if (engine.transit[i] === 0 || delay < engine.transit[i]) engine.transit[i] = delay;
   }
 }
 
 function deliver(engine, k, backwards) {
-  const r = RHYTHMS[engine.rhythm];
   const p = PATHWAYS[k];
   const target = backwards ? p.a : p.b;
   const from = backwards ? p.b : p.a;
-  const t = engine.transit[k * 2 + (backwards ? 1 : 0)];
-  const site = engine.sites[target];
-  if (site.age >= site.erp) {
-    activate(engine, target, t.origin, t.wave, false, ORIGIN.PLAIN, from);
-    return;
-  }
-  const w = r.avNode.concealWindowPercent;
-  if (SITES[target].tissue === TISSUE.AVN_COMPACT && w && site.age * 100 >= site.erp * w) {
-    const newErp = Math.min(60000, site.age + r.avNode.concealExtendMs);
-    if (newErp > site.erp) site.erp = newErp;
-    emit(engine, target, t.origin, t.wave, EVENT.CONCEALED, from);
-  } else {
-    emit(engine, target, t.origin, t.wave, EVENT.BLOCKED, from);
-  }
+  if (isExcitable(engine, target)) activate(engine, target, from);
 }
 
 function stepEngine(engine) {
-  const r = RHYTHMS[engine.rhythm];
-  engine.timeMs += 1;
   for (const site of engine.sites) if (site.age < AGE_REST) site.age += 1;
-  for (const pm of engine.pacemakers) if (pm.phase < 0xFFFF) pm.phase += 1;
+  engine.saPhase += 1;
 
   const arrivals = [];
   for (let i = 0; i < engine.transit.length; i++) {
-    const t = engine.transit[i];
-    if (t.countdown && --t.countdown === 0) arrivals.push(i);
+    if (engine.transit[i] && --engine.transit[i] === 0) arrivals.push(i);
   }
   for (const i of arrivals) deliver(engine, i >> 1, (i & 1) === 1);
 
-  for (const pm of engine.pacemakers) {
-    if (pm.phase >= pm.cycle && isExcitable(engine, pm.site)) {
-      activate(engine, pm.site, pm.site, engine.nextWave++, true, pm.style, NO_SITE);
-    }
+  if (engine.saPhase >= engine.saCycle && isExcitable(engine, SITE.SA)) {
+    activate(engine, SITE.SA, NO_SITE);
   }
-
-  const f = r.fibrillation;
-  if (f) {
-    if (engine.fibCountdown) engine.fibCountdown -= 1;
-    if (engine.fibCountdown === 0) {
-      for (let tries = 0; tries < 4; tries++) {
-        const s = f.sites[engine.fibRandom.below(f.sites.length)];
-        if (isExcitable(engine, s)) {
-          activate(engine, s, s, engine.nextWave++, true, ORIGIN.PLAIN, NO_SITE);
-          break;
-        }
-      }
-      const next = Math.floor(f.meanIntervalMs * (40 + engine.fibRandom.below(121)) / 100);
-      engine.fibCountdown = next || 1;
-    }
-  }
-}
-
-function pacemakerLevel(engine, s) {
-  for (const pm of engine.pacemakers) {
-    if (pm.site !== s) continue;
-    if (pm.cycle === 0) return { level: 0, style: pm.style };
-    return { level: Math.min(255, Math.floor(pm.phase * 255 / pm.cycle)), style: pm.style };
-  }
-  return { level: 0, style: ORIGIN.PLAIN };
 }
