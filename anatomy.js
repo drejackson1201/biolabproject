@@ -1,7 +1,7 @@
 const STRUCTURE = {
   SA_NODE: 0, RIGHT_ATRIUM: 1, INTERATRIAL: 2, LEFT_ATRIUM: 3, AV_NODE: 4,
   HIS_BUNDLE: 5, RIGHT_BUNDLE: 6, LEFT_BUNDLE: 7, PURKINJE: 8,
-  VENT_MUSCLE: 9, ESCAPE_FOCUS: 10,
+  VENT_MUSCLE: 9,
 };
 
 const TISSUE = {
@@ -35,7 +35,7 @@ const SITES = [
   { code: "PK_L1",        name: "LV apical Purkinje fibers",                     structure: STRUCTURE.PURKINJE,         tissue: TISSUE.PURKINJE,     x: 612, y: 840 },
   { code: "LV_APEX",      name: "Left ventricular apex",                         structure: STRUCTURE.VENT_MUSCLE,      tissue: TISSUE.VENTRICULAR,  x: 605, y: 905 },
   { code: "LV_APLAT",     name: "LV apical-lateral wall",                        structure: STRUCTURE.VENT_MUSCLE,      tissue: TISSUE.VENTRICULAR,  x: 690, y: 878 },
-  { code: "ESCAPE",       name: "Ventricular escape focus (distal LV)",          structure: STRUCTURE.ESCAPE_FOCUS,     tissue: TISSUE.VENTRICULAR,  x: 748, y: 838 },
+  { code: "LV_INFLAT",    name: "LV inferolateral wall",                         structure: STRUCTURE.VENT_MUSCLE,      tissue: TISSUE.VENTRICULAR,  x: 748, y: 838 },
   { code: "PK_L2",        name: "LV inferolateral Purkinje fibers",              structure: STRUCTURE.PURKINJE,         tissue: TISSUE.PURKINJE,     x: 700, y: 790 },
   { code: "LV_LAT_LOW",   name: "LV lateral wall, low",                          structure: STRUCTURE.VENT_MUSCLE,      tissue: TISSUE.VENTRICULAR,  x: 798, y: 765 },
   { code: "PK_L3",        name: "LV anterolateral Purkinje fibers",              structure: STRUCTURE.PURKINJE,         tissue: TISSUE.PURKINJE,     x: 745, y: 650 },
@@ -126,7 +126,7 @@ const PATHWAYS = [
   pathway("PK_L1",        "IVS_3",        PATH.PURKINJE_MUSCLE,  18),
   pathway("PK_L2",        "LV_APLAT",     PATH.PURKINJE_MUSCLE,  12),
   pathway("PK_L2",        "LV_LAT_LOW",   PATH.PURKINJE_MUSCLE,  15),
-  pathway("PK_L2",        "ESCAPE",       PATH.PURKINJE_MUSCLE,  12),
+  pathway("PK_L2",        "LV_INFLAT",    PATH.PURKINJE_MUSCLE,  12),
   pathway("PK_L3",        "LV_LAT_MID",   PATH.PURKINJE_MUSCLE,  20),
   pathway("PK_R1",        "RV_APEX",      PATH.PURKINJE_MUSCLE,  14),
   pathway("PK_R2",        "RV_INF",       PATH.PURKINJE_MUSCLE,  16),
@@ -138,8 +138,8 @@ const PATHWAYS = [
   pathway("IVS_3",        "RV_APEX",      PATH.VENTRICULAR,      25),
   pathway("LV_APEX",      "RV_APEX",      PATH.VENTRICULAR,      30),
   pathway("LV_APEX",      "LV_APLAT",     PATH.VENTRICULAR,      20),
-  pathway("LV_APLAT",     "ESCAPE",       PATH.VENTRICULAR,      15),
-  pathway("ESCAPE",       "LV_LAT_LOW",   PATH.VENTRICULAR,      15),
+  pathway("LV_APLAT",     "LV_INFLAT",    PATH.VENTRICULAR,      15),
+  pathway("LV_INFLAT",    "LV_LAT_LOW",   PATH.VENTRICULAR,      15),
   pathway("LV_APLAT",     "LV_LAT_LOW",   PATH.VENTRICULAR,      22),
   pathway("LV_LAT_LOW",   "LV_LAT_MID",   PATH.VENTRICULAR,      25),
   pathway("LV_LAT_MID",   "LV_LAT_HIGH",  PATH.VENTRICULAR,      30),
