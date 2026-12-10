@@ -7,7 +7,6 @@ const COLOR = {
   AV_NODE:     [40, 110, 255],
   VENTRICULAR: [255, 0, 40],
   SINUS:       [50, 255, 40],
-  ECTOPIC:     [210, 0, 255],
 };
 
 const RESTING = {
@@ -16,11 +15,10 @@ const RESTING = {
   AV_NODE:     [0, 31, 59],
   VENTRICULAR: [51, 0, 31],
   SA_NODE:     [0, 59, 0],
-  ESCAPE:      [43, 0, 51],
 };
 
 const FLASH_MS = 30;
-const ORIGIN_FLASH_MS = 70;
+const SA_FLASH_MS = 70;
 const FADE_TAIL_MS = 120;
 const PACEMAKER_RAMP = 110;
 
@@ -43,14 +41,9 @@ function restingTint(structure) {
     case STRUCTURE.SA_NODE: return RESTING.SA_NODE;
     case STRUCTURE.RIGHT_ATRIUM: case STRUCTURE.LEFT_ATRIUM: return RESTING.ATRIAL;
     case STRUCTURE.AV_NODE: return RESTING.AV_NODE;
-    case STRUCTURE.ESCAPE_FOCUS: return RESTING.ESCAPE;
     case STRUCTURE.VENT_MUSCLE: return RESTING.VENTRICULAR;
     default: return RESTING.CONDUCTION;
   }
-}
-
-function originColor(style) {
-  return style === ORIGIN.SINUS ? COLOR.SINUS : COLOR.ECTOPIC;
 }
 
 function envelope(age, apd) {
@@ -74,11 +67,11 @@ function siteColor(engine, s) {
   let color = tissueColor(structure);
   let intensity = 0;
 
-  const active = site.activated && site.age < site.apd + FADE_TAIL_MS;
+  const active = site.age < site.apd + FADE_TAIL_MS;
   if (active) {
-    if (site.spontaneous && site.style !== ORIGIN.PLAIN) {
-      color = originColor(site.style);
-      intensity = site.age < ORIGIN_FLASH_MS ? 255 : envelope(site.age, site.apd);
+    if (s === SITE.SA) {
+      color = COLOR.SINUS;
+      intensity = site.age < SA_FLASH_MS ? 255 : envelope(site.age, site.apd);
     } else if (site.age < FLASH_MS) {
       const white = 255 - Math.floor(site.age * 255 / FLASH_MS);
       color = blend(COLOR.WAVEFRONT, color, white);
@@ -88,10 +81,10 @@ function siteColor(engine, s) {
     }
   }
 
-  const pm = pacemakerLevel(engine, s);
-  if (pm.level && pm.style !== ORIGIN.PLAIN && (!active || site.age >= site.apd)) {
-    const ramp = Math.floor(Math.floor(pm.level * pm.level / 255) * PACEMAKER_RAMP / 255);
-    if (ramp > intensity) { intensity = ramp; color = originColor(pm.style); }
+  if (s === SITE.SA && (!active || site.age >= site.apd)) {
+    const level = Math.floor(engine.saPhase * 255 / engine.saCycle);
+    const ramp = Math.floor(Math.floor(level * level / 255) * PACEMAKER_RAMP / 255);
+    if (ramp > intensity) { intensity = ramp; color = COLOR.SINUS; }
   }
 
   const rest = restingTint(structure);
@@ -151,5 +144,5 @@ function createDisplay(svg) {
     }
   }
 
-  return { leds: leds, draw: draw };
+  return { draw: draw };
 }
