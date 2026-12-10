@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Cardiac Conduction Simulator</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main>
+    
+    <svg id="heart" viewBox="0 0 1000 1000" role="img"
+         aria-label="Heart showing the spread of electrical activation">
+               <defs>
+        <linearGradient id="gMyo" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#622430"/><stop offset="1" stop-color="#3e131b"/></linearGradient>
+        <linearGradient id="gAtr" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#6a3329"/><stop offset="1" stop-color="#4c231d"/></linearGradient>
+        <linearGradient id="gCav" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#210a0f"/><stop offset="1" stop-color="#130509"/></linearGradient>
+        <linearGradient id="gArt" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#7d2c38"/><stop offset="1" stop-color="#5a1d27"/></linearGradient>
+        <linearGradient id="gVein" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#433a5e"/><stop offset="1" stop-color="#2d2742"/></linearGradient>
+      </defs>
+      <g class="vessels">
+        <path class="art" d="M472 300 L472 150 C472 78 552 46 632 50 C708 54 764 96 764 160 L764 205 L716 205 L716 164 C716 126 684 98 632 98 C578 98 522 116 522 158 L522 300 Z"/>
+        <path class="vein" d="M266 26 L334 26 L338 210 L262 210 Z"/>
+        <path class="vein" d="M178 440 L236 462 L188 556 C176 566 140 556 130 536 Z"/>
+        <path class="vein" d="M836 248 L934 226 L942 262 L844 286 Z"/>
+        <path class="vein" d="M840 340 L940 352 L934 390 L836 378 Z"/>
+      </g>
+      <path class="myo" d="M196 486 C172 520 160 575 160 640 C160 715 180 780 228 830 C290 885 400 925 520 950 C580 962 632 966 668 956 C740 935 812 868 848 780 C878 705 884 610 862 540 C852 512 842 498 832 490 C700 470 330 470 196 486 Z"/>
+      <path class="cav" d="M266 528 C244 560 236 615 240 670 C245 730 278 785 330 815 C372 840 420 850 446 842 C454 810 455 755 452 690 C450 620 446 570 436 540 C410 530 300 526 266 528 Z"/>
+      <path class="cav" d="M592 520 C580 580 583 660 596 735 C606 790 624 830 645 850 C668 866 690 845 706 815 C736 755 752 670 752 598 C752 552 738 524 716 514 C680 506 620 508 592 520 Z"/>
+      <path class="band-m" d="M448 792 C400 776 330 752 262 738"/>
+      <g class="valves">
+        <path d="M286 506 C296 530 310 548 326 556 C324 538 320 520 314 506 Z"/>
+        <path d="M356 506 C364 526 380 544 398 550 C398 532 396 518 392 506 Z"/>
+        <path d="M606 510 C614 534 628 550 644 556 C644 538 640 522 636 510 Z"/>
+        <path d="M670 510 C676 530 690 546 708 550 C708 532 706 520 702 510 Z"/>
+      </g>
+      <path class="atr" d="M300 192 C238 190 178 220 160 276 C143 330 147 398 172 442 C192 474 252 488 320 486 C370 485 418 477 446 466 C452 420 452 330 448 262 C444 225 412 200 362 194 Z"/>
+      <path class="atr" d="M440 202 C480 192 520 190 556 196 L556 474 C520 478 480 476 440 470 Z"/>
+      <path class="atr" d="M552 196 C612 176 708 168 786 186 C846 200 874 254 870 326 C866 398 836 450 774 468 C706 486 622 486 552 474 Z"/>
+      <path class="atr-in" d="M300 232 C252 230 205 256 192 305 C180 352 188 405 214 432 C240 455 300 462 350 458 C385 455 412 448 425 436 C432 400 434 320 428 275 C420 245 380 232 340 232 Z"/>
+      <path class="atr-in" d="M590 226 C646 210 720 206 776 222 C822 236 838 280 834 330 C830 384 806 422 760 436 C706 450 636 450 590 440 C584 380 584 290 590 226 Z"/>
+      <path class="sep" d="M498 216 L498 462"/>
+      <path class="ring" d="M186 488 C300 478 400 478 450 482 M494 484 C600 478 720 478 842 492"/>
+      <g class="lab">
+        <text x="300" y="20" text-anchor="middle">Superior vena cava</text>
+        <text x="636" y="34" text-anchor="middle">Aorta</text>
+        <text x="8" y="292">Right</text><text x="8" y="318">atrium</text>
+        <text x="992" y="200" text-anchor="end">Pulmonary</text><text x="992" y="226" text-anchor="end">veins</text>
+        <text x="992" y="452" text-anchor="end">Left</text><text x="992" y="478" text-anchor="end">atrium</text>
+        <text x="8" y="690">Right</text><text x="8" y="716">ventricle</text>
+        <text x="992" y="790" text-anchor="end">Left</text><text x="992" y="816" text-anchor="end">ventricle</text>
+        <text x="74" y="560" text-anchor="middle">IVC</text>
+      </g>
+      <g id="pathways"></g>
+      <g id="glows"></g>
+      <g id="leds"></g>
+    </svg>
+
+    <nav class="rhythm-buttons">
+      <button type="button" data-rhythm="0" aria-pressed="true">Normal sinus rhythm</button>
+      <button type="button" data-rhythm="1" aria-pressed="false">Atrial fibrillation</button>
+      <button type="button" data-rhythm="2" aria-pressed="false">Complete heart block</button>
+      <button type="button" data-rhythm="3" aria-pressed="false">Ventricular tachycardia</button>
+      <button type="button" data-rhythm="4" aria-pressed="false">Ventricular fibrillation</button>
+    </nav>
+  </main>
+     <script src="anatomy.js"></script>
+  <script src="rhythms.js"></script>
+  <script src="engine.js"></script>
+  <script src="display.js"></script>
+  <script src="app.js"></script>
+</html>
