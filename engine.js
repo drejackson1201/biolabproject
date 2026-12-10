@@ -1,18 +1,7 @@
-// engine.js: HOW an impulse moves (the excitable-tissue simulation)
-// Every site follows three rules:
-//   1. Excitation: an arriving impulse depolarizes the site unless it is refractory.
-//   2. Refractoriness: after depolarizing, the site ignores impulses for its ERP.
-//   3. Propagation: a depolarizing site sends impulses along its pathways.
-// Pacemakers also fire on their own clocks. Time advances in exact 1 ms steps.
-// A line-by-line translation of the original project's engine.cpp.
-
-const AGE_REST = 0xFFFF;           // "depolarized long ago, or never"
+const AGE_REST = 0xFFFF;
 const NO_SITE = 255;
 const EVENT = { ACTIVATED: 0, SPONTANEOUS: 1, BLOCKED: 2, CONCEALED: 3 };
 
-// ---- random numbers ------------------------------------------------------------
-// xorshift32: a tiny generator. ">>> 0" keeps every value an unsigned 32-bit
-// integer, exactly like the C++ original.
 class Random {
   constructor(seed) { this.state = seed >>> 0; }
   next() {
@@ -23,12 +12,11 @@ class Random {
     this.state = x;
     return x;
   }
-  below(n) {                       // a whole number from 0 to n - 1
+  below(n) {
     return Math.floor(this.next() * n / 4294967296);
   }
 }
 
-// Scrambles a seed so related seeds give unrelated sequences.
 function mixSeed(x) {
   x = (x + 0x9E3779B9) >>> 0;
   x = (x ^ (x >>> 16)) >>> 0;
@@ -39,18 +27,13 @@ function mixSeed(x) {
   return x || 0x6D2B79F5;
 }
 
-// ---- which pathways touch each site (built once) ---------------------------------
 const PATHWAYS_AT = SITES.map(() => []);
 PATHWAYS.forEach((p, k) => { PATHWAYS_AT[p.a].push(k); PATHWAYS_AT[p.b].push(k); });
 
-// ---- creating the engine -----------------------------------------------------------
 function createEngine(seed) {
   const engine = {
-    // electrical state of every site
     sites: SITES.map(() => ({ age: AGE_REST, erp: 0, apd: 0, origin: NO_SITE,
                               activated: false, spontaneous: false, style: ORIGIN.PLAIN, wave: 0 })),
-    // impulses travelling along each pathway:
-    // [k * 2] = a -> b, [k * 2 + 1] = b -> a
     transit: PATHWAYS.flatMap(() => [{ countdown: 0, origin: NO_SITE, wave: 0 },
                                      { countdown: 0, origin: NO_SITE, wave: 0 }]),
     pacemakers: [],
@@ -61,21 +44,18 @@ function createEngine(seed) {
     nextWave: 1,
     seed: (seed >>> 0) || 0x2545F491,
     switches: 0,
-    listener: null,                // optional: receives every event (used for checking)
+    listener: null,
   };
   engine.fibRandom = new Random(mixSeed(engine.seed));
   setRhythm(engine, RHYTHM.NSR);
   return engine;
 }
 
-// ---- switching rhythm ---------------------------------------------------------------
 function setRhythm(engine, rhythm) {
   const r = RHYTHMS[rhythm];
   engine.rhythm = rhythm;
   engine.switches = (engine.switches + 1) >>> 0;
-  // Impulses still in flight belong to the old rhythm.
   for (const t of engine.transit) t.countdown = 0;
-  // Each pacemaker gets its own clock and its own random stream.
   engine.pacemakers = r.pacemakers.map((def, p) => ({
     site: def.site,
     style: def.style,
@@ -83,13 +63,12 @@ function setRhythm(engine, rhythm) {
     jitter: def.jitter,
     random: new Random(mixSeed((engine.seed ^ Math.imul(0x01000193, p + 1) ^ (rhythm << 24) ^ (engine.switches << 8)) >>> 0)),
     phase: 0,
-    cycle: def.firstMs || def.cycleMs,      // the first beat comes after firstMs
+    cycle: def.firstMs || def.cycleMs,
   }));
   engine.fibRandom = new Random(mixSeed((engine.seed ^ 0xF1B0F1B0 ^ (rhythm << 20) ^ engine.switches) >>> 0));
   engine.fibCountdown = r.fibrillation ? (r.fibrillation.firstMs || 1) : 1;
 }
 
-// ---- helpers ------------------------------------------------------------------------------
 function isExcitable(engine, s) {
   return engine.sites[s].age >= engine.sites[s].erp;
 }
@@ -98,7 +77,6 @@ function emit(engine, site, origin, wave, kind, from) {
   if (engine.listener) engine.listener({ timeMs: engine.timeMs, site, origin, wave, kind, from });
 }
 
-// Length of a pacemaker's next cycle, with its beat-to-beat variability.
 function drawCycle(pm) {
   if (pm.jitter === 0) return pm.baseCycle;
   const span = Math.floor(pm.baseCycle * pm.jitter / 1000);
@@ -106,9 +84,6 @@ function drawCycle(pm) {
   return Math.max(1, pm.baseCycle + offset);
 }
 
-// Extra AV-node delay: the less the compact node has recovered since its last
-// activation, the slower it conducts (decremental conduction). The extra delay
-// halves every halfLifeMs of recovery (an integer approximation, as in the original).
 function avNodeExtraDelay(engine, r, compactSite) {
   const c = engine.sites[compactSite];
   const extra = r.avNode.extraMs, half = r.avNode.halfLifeMs;
@@ -123,7 +98,6 @@ function avNodeExtraDelay(engine, r, compactSite) {
   return v >>> 8;
 }
 
-// ---- depolarize one site ------------------------------------------------------------------
 function activate(engine, s, origin, wave, spontaneous, style, from) {
   const r = RHYTHMS[engine.rhythm];
   const site = engine.sites[s];
@@ -140,26 +114,24 @@ function activate(engine, s, origin, wave, spontaneous, style, from) {
   site.spontaneous = spontaneous;
   site.style = spontaneous ? style : ORIGIN.PLAIN;
 
-  // Any depolarization restarts this site's pacemaker clock (phase reset).
   for (const pm of engine.pacemakers) {
     if (pm.site === s) { pm.phase = 0; pm.cycle = drawCycle(pm); }
   }
   emit(engine, s, origin, wave, spontaneous ? EVENT.SPONTANEOUS : EVENT.ACTIVATED, from);
 
-  // Send an impulse along every open pathway touching this site.
   for (const k of PATHWAYS_AT[s]) {
     const p = PATHWAYS[k];
-    const forward = p.a === s;                         // a -> b is the normal direction
+    const forward = p.a === s;
     const target = forward ? p.b : p.a;
-    if (target === from) continue;                     // just came from there: refractory
+    if (target === from) continue;
     const open = forward ? r.anterograde : r.retrograde;
-    if (!(open & bit(p.type))) continue;               // pathway blocked in this rhythm
+    if (!(open & bit(p.type))) continue;
 
     let delay = p.delayMs;
     if (p.type === PATH.AV_NODE && forward) delay += avNodeExtraDelay(engine, r, target);
     if (tp.fibrillating) {
       const f = r.fibrillation;
-      if (engine.fibRandom.below(100) < f.blockPercent) continue;   // functional block
+      if (engine.fibRandom.below(100) < f.blockPercent) continue;
       if (f.slowPercent) delay = Math.floor(delay * f.slowPercent / 100);
       const j = f.jitterPercent;
       delay = Math.floor(delay * (100 - j + engine.fibRandom.below(2 * j + 1)) / 100);
@@ -167,7 +139,7 @@ function activate(engine, s, origin, wave, spontaneous, style, from) {
     delay = Math.min(60000, Math.max(1, delay));
 
     const t = engine.transit[k * 2 + (forward ? 0 : 1)];
-    if (t.countdown === 0 || delay < t.countdown) {    // keep the earliest arrival
+    if (t.countdown === 0 || delay < t.countdown) {
       t.countdown = delay;
       t.origin = origin;
       t.wave = wave;
@@ -175,7 +147,6 @@ function activate(engine, s, origin, wave, spontaneous, style, from) {
   }
 }
 
-// ---- an impulse reaches the far end of a pathway --------------------------------------
 function deliver(engine, k, backwards) {
   const r = RHYTHMS[engine.rhythm];
   const p = PATHWAYS[k];
@@ -187,8 +158,6 @@ function deliver(engine, k, backwards) {
     activate(engine, target, t.origin, t.wave, false, ORIGIN.PLAIN, from);
     return;
   }
-  // Refractory: the impulse dies. In the compact AV node, a late blocked impulse
-  // still prolongs refractoriness ("concealed conduction").
   const w = r.avNode.concealWindowPercent;
   if (SITES[target].tissue === TISSUE.AVN_COMPACT && w && site.age * 100 >= site.erp * w) {
     const newErp = Math.min(60000, site.age + r.avNode.concealExtendMs);
@@ -199,15 +168,12 @@ function deliver(engine, k, backwards) {
   }
 }
 
-// ---- advance the simulation by exactly 1 ms ------------------------------------------------
 function stepEngine(engine) {
   const r = RHYTHMS[engine.rhythm];
   engine.timeMs += 1;
   for (const site of engine.sites) if (site.age < AGE_REST) site.age += 1;
   for (const pm of engine.pacemakers) if (pm.phase < 0xFFFF) pm.phase += 1;
 
-  // 1. Impulses arriving now. Collect them first, so impulses launched during
-  //    this millisecond are not advanced twice.
   const arrivals = [];
   for (let i = 0; i < engine.transit.length; i++) {
     const t = engine.transit[i];
@@ -215,14 +181,12 @@ function stepEngine(engine) {
   }
   for (const i of arrivals) deliver(engine, i >> 1, (i & 1) === 1);
 
-  // 2. Pacemakers that reached the end of their cycle and are excitable fire.
   for (const pm of engine.pacemakers) {
     if (pm.phase >= pm.cycle && isExcitable(engine, pm.site)) {
       activate(engine, pm.site, pm.site, engine.nextWave++, true, pm.style, NO_SITE);
     }
   }
 
-  // 3. Fibrillation: new wavelets keep arising (wave break, focal firing).
   const f = r.fibrillation;
   if (f) {
     if (engine.fibCountdown) engine.fibCountdown -= 1;
@@ -240,7 +204,6 @@ function stepEngine(engine) {
   }
 }
 
-// Progress (0-255) of a pacemaker toward firing, for the display's diastolic glow.
 function pacemakerLevel(engine, s) {
   for (const pm of engine.pacemakers) {
     if (pm.site !== s) continue;
