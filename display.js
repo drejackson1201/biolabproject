@@ -1,28 +1,15 @@
-// display.js: WHY a spot looks white, then glows, then dims (the visual language)
-// A site's brightness follows its action potential:
-//   upstroke (phase 0)       -> white flash: the wavefront passing this spot
-//   plateau (phase 2)        -> full tissue color (depolarized, refractory)
-//   repolarization (phase 3) -> the color fades
-//   rest (phase 4)           -> faint resting tint (polarized, ready to fire)
-// The site where an impulse STARTS shows green (SA node) or magenta (escape or
-// abnormal focus), and pacemakers glow faintly as they approach firing.
-// Rules and colors from the original project's render.cpp.
-
 const SVG_NS = "http://www.w3.org/2000/svg";
 
-// Colors as [red, green, blue], 0-255.
 const COLOR = {
-  WAVEFRONT:   [255, 255, 255],   // white
-  ATRIAL:      [255, 150, 0],     // amber
-  CONDUCTION:  [0, 190, 255],     // cyan: Bachmann's bundle, His, bundle branches, Purkinje
-  AV_NODE:     [40, 110, 255],    // blue
-  VENTRICULAR: [255, 0, 40],      // crimson
-  SINUS:       [50, 255, 40],     // green: impulse starts in the SA node
-  ECTOPIC:     [210, 0, 255],     // magenta: impulse starts in an abnormal/escape focus
+  WAVEFRONT:   [255, 255, 255],
+  ATRIAL:      [255, 150, 0],
+  CONDUCTION:  [0, 190, 255],
+  AV_NODE:     [40, 110, 255],
+  VENTRICULAR: [255, 0, 40],
+  SINUS:       [50, 255, 40],
+  ECTOPIC:     [210, 0, 255],
 };
 
-// Faint resting tints: what the original browser simulator showed for the
-// physical model's tiny resting LED levels at default brightness.
 const RESTING = {
   ATRIAL:      [51, 31, 0],
   CONDUCTION:  [0, 43, 51],
@@ -32,10 +19,10 @@ const RESTING = {
   ESCAPE:      [43, 0, 51],
 };
 
-const FLASH_MS = 30;             // white wavefront flash
-const ORIGIN_FLASH_MS = 70;      // green/magenta origin flash
-const FADE_TAIL_MS = 120;        // last fade back to the resting tint
-const PACEMAKER_RAMP = 110;      // brightest pacemaker glow before firing (0-255)
+const FLASH_MS = 30;
+const ORIGIN_FLASH_MS = 70;
+const FADE_TAIL_MS = 120;
+const PACEMAKER_RAMP = 110;
 
 function tissueColor(structure) {
   switch (structure) {
@@ -66,8 +53,6 @@ function originColor(style) {
   return style === ORIGIN.SINUS ? COLOR.SINUS : COLOR.ECTOPIC;
 }
 
-// Brightness (0-255) of an activated site, shaped like an action potential:
-// brief upstroke, slowly declining plateau, repolarization, tail.
 function envelope(age, apd) {
   if (age < FLASH_MS) return 255;
   if (apd < FLASH_MS + 20) apd = FLASH_MS + 20;
@@ -79,12 +64,10 @@ function envelope(age, apd) {
   return 0;
 }
 
-// Blend two colors; weightA = 0..255 (how much of color a).
 function blend(a, b, weightA) {
   return a.map((v, i) => Math.floor((v * weightA + b[i] * (255 - weightA) + 127) / 255));
 }
 
-// The color of one site right now, as [r, g, b].
 function siteColor(engine, s) {
   const site = engine.sites[s];
   const structure = SITES[s].structure;
@@ -94,18 +77,17 @@ function siteColor(engine, s) {
   const active = site.activated && site.age < site.apd + FADE_TAIL_MS;
   if (active) {
     if (site.spontaneous && site.style !== ORIGIN.PLAIN) {
-      color = originColor(site.style);                     // the impulse starts here
+      color = originColor(site.style);
       intensity = site.age < ORIGIN_FLASH_MS ? 255 : envelope(site.age, site.apd);
     } else if (site.age < FLASH_MS) {
       const white = 255 - Math.floor(site.age * 255 / FLASH_MS);
-      color = blend(COLOR.WAVEFRONT, color, white);          // wavefront: white-hot
+      color = blend(COLOR.WAVEFRONT, color, white);
       intensity = 255;
     } else {
       intensity = envelope(site.age, site.apd);
     }
   }
 
-  // Pacemaker diastolic (phase 4) depolarization: a faint glow building to firing.
   const pm = pacemakerLevel(engine, s);
   if (pm.level && pm.style !== ORIGIN.PLAIN && (!active || site.age >= site.apd)) {
     const ramp = Math.floor(Math.floor(pm.level * pm.level / 255) * PACEMAKER_RAMP / 255);
@@ -116,13 +98,10 @@ function siteColor(engine, s) {
   return color.map((c, i) => Math.max(Math.floor(c * intensity / 255), rest[i]));
 }
 
-// ---- drawing on the SVG heart -----------------------------------------------------------
-// Pathway types drawn as faint lines: the specialized conduction system.
 const DRAWN_PATHWAYS = [PATH.INTERATRIAL, PATH.AV_INPUT, PATH.AV_NODE, PATH.AV_HIS,
                         PATH.HIS, PATH.HIS_BRANCH, PATH.BUNDLE, PATH.PURKINJE];
 const AV_PATHWAYS = [PATH.AV_INPUT, PATH.AV_NODE, PATH.AV_HIS];
 
-// Make an SVG element, give it attributes, and add it to a parent element.
 function svgElement(tag, attributes, parent) {
   const el = document.createElementNS(SVG_NS, tag);
   for (const name in attributes) el.setAttribute(name, attributes[name]);
@@ -136,7 +115,6 @@ function createDisplay(svg) {
   const glowLayer = svg.querySelector("#glows");
   const ledLayer = svg.querySelector("#leds");
 
-  // Faint lines along the conduction system
   for (const p of PATHWAYS) {
     if (!DRAWN_PATHWAYS.includes(p.type)) continue;
     const a = SITES[p.a], b = SITES[p.b];
@@ -144,7 +122,6 @@ function createDisplay(svg) {
                          class: AV_PATHWAYS.includes(p.type) ? "pathway av" : "pathway" }, pathLayer);
   }
 
-  // Each LED: a soft glow (its own radial gradient), a lens, and a small shine.
   const leds = SITES.map((s, i) => {
     const gradient = svgElement("radialGradient", { id: "glow" + i }, defs);
     const stops = [[0, 0.75], [0.4, 0.28], [1, 0]].map(([offset, opacity]) =>
@@ -160,10 +137,10 @@ function createDisplay(svg) {
       const [r, g, b] = siteColor(engine, i);
       const key = r + "," + g + "," + b;
       const led = leds[i];
-      if (key === led.last) continue;                 // unchanged: skip the redraw
+      if (key === led.last) continue;
       led.last = key;
       const max = Math.max(r, g, b);
-      const k = max / 255;                            // how brightly it is lit
+      const k = max / 255;
       const mix = (c, dark) => Math.round(dark + (c - dark) * Math.min(1, k * 1.6 + 0.12));
       led.lens.setAttribute("fill", `rgb(${mix(r, 40)},${mix(g, 26)},${mix(b, 30)})`);
       if (k < 0.08) { led.glow.setAttribute("opacity", 0); continue; }
